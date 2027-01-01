@@ -1,0 +1,7 @@
+*.dll filter=lfs diff=lfs merge=lfs -text
+*.lib filter=lfs diff=lfs merge=lfs -text
+live_app/.venv/Lib/site-packages/torch/lib/torch_cpu.dll filter=lfs diff=lfs merge=lfs -text
+live_app/.venv/Lib/site-packages/torch/lib/fbgemm.lib filter=lfs diff=lfs merge=lfs -text
+game[[:space:]]player/Card_ID[[:space:]]List_EN_.pdf filter=lfs diff=lfs merge=lfs -text
+game[[:space:]]player/Card_ID[[:space:]]List_JP_.pdf filter=lfs diff=lfs merge=lfs -text
+* text=auto eol=lf

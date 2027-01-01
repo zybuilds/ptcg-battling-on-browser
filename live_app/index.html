@@ -1,0 +1,209 @@
+<!doctype html><meta charset="utf-8"><title>PTCG live agent</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100vh;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 300px;font:13px system-ui,"Yu Gothic UI",sans-serif;background:#111b24;color:#fff}
+header{grid-column:1/3;display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:#dbe7f6;color:#111;align-items:center}
+select,input,button{font:inherit;padding:3px 6px}select{max-width:200px}
+main{overflow:auto;padding:8px;text-align:center;--w:clamp(48px,min(calc((100vw - 500px)/10),calc((100vh - 305px)/6.2)),150px)}
+aside{display:flex;flex-direction:column;min-height:0;padding:8px;gap:6px;background:#06121b;border-left:2px solid #456}
+#log,#obs{flex:1;overflow:auto;margin:0;font:12px Consolas,monospace;white-space:pre-wrap}#log div{margin-bottom:9px}
+.p0{color:#8fd3ff}.p1{color:#ffb3a1}.head{color:#ffd84d;font-weight:bold}.err{color:#ff6b6b}
+.bar{display:flex;height:24px;border-radius:5px;overflow:hidden;margin:4px 0;font-weight:bold;line-height:24px}
+.bar i{background:#1d64a8;width:50%;transition:width .6s;font-style:normal;overflow:hidden;white-space:nowrap}.bar em{flex:1;background:#a83a30;font-style:normal;overflow:hidden;white-space:nowrap}
+.side{border-radius:10px;padding:6px;border:3px solid}.s0{background:#173f66;border-color:#4da3e8}.s1{background:#662823;border-color:#ee7a6b}
+.zone{position:relative;border:1px dashed #fff8;border-radius:8px;padding:18px 6px 6px;margin:3px;display:flex;gap:5px;justify-content:center;align-items:center;flex-wrap:wrap;min-height:calc(var(--w)*1.4 + 24px)}
+.zone>label{position:absolute;top:2px;left:7px;font-size:10px;font-weight:bold;letter-spacing:1px;opacity:.9}
+.board{display:flex;align-items:stretch}.board>.grow{flex:1}
+.hand{flex-wrap:nowrap}.hand>span{flex:0 1 var(--w);min-width:0}.hand>span:last-child{flex-shrink:0}
+.prizes{display:grid;grid-template-columns:repeat(3,calc(var(--w)*.3));gap:3px}.prizes .c{width:100%;padding:0}
+.c{position:relative;width:var(--w);aspect-ratio:5/7;border-radius:6px;background:#f4f7f8;color:#111;font-size:10px;padding:14px 2px;flex:none;box-shadow:0 2px 5px #0007}
+.c>img{position:absolute;inset:0;width:100%;height:100%;border-radius:6px}.active .c{width:calc(var(--w)*1.2)}.active{min-width:calc(var(--w)*1.7)}
+.c b{position:absolute;top:-4px;right:-4px;z-index:2;font-size:max(12px,calc(var(--w)*.14));background:#000c;color:#fff;border-radius:8px;padding:0 5px}
+.att{position:absolute;bottom:2px;left:1px;right:1px;display:flex;flex-wrap:wrap;z-index:2}.att span{width:33%}.att img{width:100%;display:block;border-radius:2px}
+.back{background:repeating-linear-gradient(45deg,#24408c,#24408c 5px,#e8c33c 5px,#e8c33c 8px)}
+.slot{width:var(--w);aspect-ratio:5/7;border:2px dashed #fff5;border-radius:6px}
+.mid{margin:4px;font-weight:bold;min-height:24px}
+#banner{position:fixed;left:40%;top:48%;translate:-50%;font-size:24px;font-weight:bold;background:#000d;color:#ffd84d;padding:8px 20px;border-radius:10px;opacity:0;pointer-events:none;z-index:9}
+.dmg{position:fixed;font:bold 30px system-ui;pointer-events:none;z-index:8;text-shadow:0 0 4px #000,0 0 4px #000}
+#view{width:min(1100px,92vw);max-height:88vh;background:#0b1822;color:#fff;border:2px solid #789;border-radius:10px}
+#view::backdrop{background:#000a}#cards{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#cards figure{margin:0;width:170px;text-align:center}
+#cards img{width:100%;border-radius:8px}.zone,.c{cursor:pointer}
+.board>.zone:not(.grow){flex:none;min-width:calc(var(--w) + 14px)}.zone>label{white-space:nowrap}
+.bar i,.bar em{min-width:230px}
+
+:root{--bg:#111b24;--fg:#fff;--panel:#06121b;--bar:#dbe7f6;--s0:#173f66;--s1:#662823;--p0:#8fd3ff;--p1:#ffb3a1;--hd:#ffd84d}
+:root.light{--bg:#eef2f5;--fg:#13202b;--panel:#fff;--bar:#cfdcec;--s0:#cfe5fa;--s1:#f8d5d0;--p0:#0b5590;--p1:#a12f22;--hd:#805b00}
+body{background:var(--bg);color:var(--fg)}header{background:var(--bar)}aside{background:var(--panel);color:var(--fg)}.s0{background:var(--s0)}.s1{background:var(--s1)}
+.p0{color:var(--p0)}.p1{color:var(--p1)}.head{color:var(--hd)}.bar{color:#fff}.zone{border-color:currentColor}
+dialog{padding:0;background:var(--panel);color:var(--fg);border:2px solid #789;border-radius:10px;max-width:96vw;max-height:94vh}dialog::backdrop{background:#000b}
+dialog>div{padding:12px}#view,#picker{width:min(1500px,94vw)}
+#cards{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;justify-content:center}#cards figure{margin:0;width:clamp(230px,17vw,300px);text-align:center;font-size:16px;cursor:zoom-in}
+#bigimg{display:block;height:min(84vh,1000px);max-width:90vw;object-fit:contain;margin:8px auto 0}
+#decks{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px;margin-top:8px;max-height:70vh;overflow:auto}#decks button{text-align:left}
+#right{margin-left:auto;display:flex;gap:6px}.c i{position:absolute;bottom:0;left:0;right:0;background:#000c;color:#fff;font:bold max(9px,calc(var(--w)*.11)) system-ui;z-index:1;border-radius:0 0 6px 6px;font-style:normal}
+#rboth{margin-right:48px}
+#gear{margin-left:auto;font-size:18px}
+.opt{display:flex;justify-content:space-between;align-items:center;gap:14px;margin:12px 0}
+.sw{appearance:none;width:46px;height:24px;border-radius:12px;background:#777;position:relative;cursor:pointer;margin:0 8px;vertical-align:middle}
+.sw::after{content:"";position:absolute;width:20px;height:20px;top:2px;left:2px;border-radius:50%;background:#fff;transition:left .2s}
+.sw:checked{background:#2a8f4f}.sw:checked::after{left:24px}
+#files{max-height:28vh;overflow:auto;display:flex;flex-direction:column;gap:3px}#files button{text-align:left;font-size:11px;word-break:break-all}#files .on{background:#ffd84d;color:#111}
+#now{font-weight:bold;word-break:break-all}
+#replays{border:1px solid #789;border-radius:6px;padding:6px}#files{margin-top:4px;min-height:22px}#rboth{margin-right:0}
+</style>
+<header>
+P1 <button id="a"></button><button id="ra">🎲</button> P2 <button id="b"></button><button id="rb">🎲</button><button id="rboth"></button>
+<span style="margin-left:24px" data-t="Matches"></span><input id="n" type="number" value="1" min="1" max="50" style="width:55px"><button id="gen"></button>
+<span style="margin-left:40px"></span><button id="go"></button><button id="stop" data-t="Stop"></button>
+<span data-t="Playback speed"></span><select id="speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="3">3×</option></select>
+<button id="upload" data-t="Upload replay"></button><input type="file" id="file" accept=".json" multiple hidden>
+<button id="gear">⚙</button>
+</header>
+<main><div id="now"></div><div id="score">▶</div><div class="bar"><i id="win">P1 50%</i><em id="lose">P2 50%</em></div><div id="table"></div></main>
+<dialog id="settings"><div style="width:380px"><button class="x" data-t="Close"></button> <b data-t="Settings"></b>
+<label class="opt"><span data-t="Pause while viewing"></span><input type="checkbox" class="sw" id="auto" checked></label>
+<label class="opt"><span data-t="Record new simulated matches"></span><input type="checkbox" class="sw" id="record" checked></label>
+<div class="opt"><span data-t="Language"></span><span>EN<input type="checkbox" class="sw" id="lang">日本語</span></div>
+<div class="opt"><span data-t="Theme"></span><span><span data-t="Light"></span><input type="checkbox" class="sw" id="theme" checked><span data-t="Dark"></span></span></div></div></dialog>
+<aside><section id="replays"><b data-t="Replays"></b><div id="files"></div></section><label><input type="checkbox" id="raw"> <span data-t="Show raw observation"></span></label><div id="log"></div><pre id="obs" hidden></pre></aside>
+<div id="banner"></div>
+<dialog id="view"><div><button class="x" data-t="Close"></button> <b id="vtitle"></b><div id="cards"></div></div></dialog>
+<dialog id="big"><div><button class="x" data-t="Close"></button><img id="bigimg" alt=""><p id="bigname" style="text-align:center;font-size:20px"></p></div></dialog>
+<dialog id="picker"><div><button class="x" data-t="Close"></button> <input id="q" style="width:min(420px,60vw)"><div id="decks"></div></div></dialog>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const post=(u,d)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+let lang='en',shown='',state={art:{},pending:0},autoPaused=false;
+let frames=null,pos=0,playing=false,current='',files=[],jobId=0,jobKind='';
+const JA={'tested':'テスト済み','Random pair, not tested yet':'ランダムペア(未テスト)','Start generation':'生成開始','Cancel generation':'生成を中止','Cancel':'中止','Replays':'リプレイ','Play again':'もう一度再生','Playback speed':'再生速度','Settings':'設定','Record new simulated matches':'新しい対戦を記録','Language':'言語','Theme':'テーマ','Light':'ライト','Dark':'ダーク','Generating':'生成中','Now replaying':'再生中','Uploaded file (not recorded)':'読み込んだファイル(記録しない)','Choose P1 deck':'P1のデッキを選択','Choose P2 deck':'P2のデッキを選択','Choose both decks first.':'両方のデッキを選んでください','Loading Japanese card images':'日本語カード画像を読み込み中','Record match':'対戦を記録','Upload replay':'リプレイを読み込む','Not a replay file.':'リプレイファイルではありません','Matches':'試合数','Start':'開始','Stop':'停止','Pause':'一時停止','Resume':'再開','Play speed':'再生速度','Pause while viewing':'拡大中は一時停止','Open official replay':'公式リプレイを開く','Show raw observation':'観測データを表示','Close':'閉じる','Fair pair':'互角ペア',
+'HAND':'手札','BENCH':'ベンチ','ACTIVE':'バトル場','PRIZES':'サイド','DECK':'山札','DISCARD':'トラッシュ','PLAYER':'プレイヤー','(went first)':'(先攻)','TURN':'ターン','STADIUM':'スタジアム','none':'なし','total HP':'合計HP','Match':'対戦','Wins':'勝利数','draws':'引き分け','No cards':'カードなし','Search decks':'デッキを検索','Player':'プレイヤー',
+'KO / LEFT PLAY':'きぜつ / 退場','poisoned':'どく','burned':'やけど','asleep':'ねむり','paralyzed':'マヒ','confused':'こんらん','hand':'の手札','bench':'のベンチ','active':'のバトル場','discard':'のトラッシュ(古い順)','order':'の山札(次に引く順)','prize':'のサイド','Face down':'裏向き',
+'Testing':'テスト中','Fair pair found':'互角ペアが見つかりました','No close pairing found, try again':'互角の組み合わせが見つかりません','Start a match first.':'先に対戦を始めてください','Pokémon and attached cards':'ポケモンとついているカード'};
+const T=k=>lang==='jp'?JA[k]||k:k;
+const nm=c=>c.n[lang];
+fetch('/decks').then(r=>r.json()).then(d=>{names=d;relabel()});
+const val={a:'',b:''};
+const src=c=>lang==='jp'&&state.art[c.id]||c.img;
+const label=id=>names.find(x=>x.id===id)?.[lang]||id;
+const done=()=>!frames||pos>=frames.length;
+function relabel(){for(const e of document.querySelectorAll('[data-t]'))e.textContent=T(e.dataset.t);
+ for(const k of['a','b'])$(k).textContent=val[k]?label(val[k]):T(k==='a'?'Choose P1 deck':'Choose P2 deck');
+ $('go').textContent=T(!frames||playing?'Pause':pos>=frames.length?'Play again':'Resume');$('go').disabled=!frames;$('stop').disabled=!frames;
+ $('gen').textContent=T(jobKind==='generate'?'Cancel generation':'Start generation');$('gen').disabled=jobKind==='fair';
+ $('rboth').textContent='🎲 '+T(jobKind==='fair'?'Cancel':'Fair pair');$('rboth').disabled=jobKind==='generate';
+ $('q').placeholder=T('Search decks');document.documentElement.lang=lang==='jp'?'ja':'en';
+ $('files').innerHTML=files.map(f=>`<button data-f="${esc(f)}" class="${f===current?'on':''}">▶ ${esc(f)}</button>`).join('')}
+function unload(){frames=null;pos=0;playing=false;current='';prev=null;shown='';for(const id of['table','log','obs','now'])$(id).textContent='';relabel()}
+function cancelJob(){if(jobKind){jobKind='';jobId=0;post('/cancel',{});$('score').textContent='';relabel()}}
+let uploads={},got=0;
+function load(data,name){unload();frames=data.frames;current=name;playing=true;$('now').dataset.up=uploads[name]?'1':'';relabel()}
+const open_file=async name=>load(uploads[name]||await(await fetch('/match?name='+encodeURIComponent(name))).json(),name);
+$('go').onclick=()=>{if(!frames)return;if(!playing&&pos>=frames.length){const f=current;return open_file(f)}playing=!playing;autoPaused=false;relabel()};
+$('stop').onclick=unload;
+$('gen').onclick=async()=>{if(jobKind)return cancelJob();
+ if(!val.a||!val.b)return alert(T('Choose both decks first.'));
+ got=0;uploads={};jobId=Date.now();jobKind='generate';relabel();
+ await post('/generate',{id:jobId,a:val.a,b:val.b,matches:+$('n').value||1,record:$('record').checked})};
+$('files').onclick=e=>{const b=e.target.closest('[data-f]');if(b)open_file(b.dataset.f)};
+$('lang').onchange=()=>{lang=$('lang').checked?'jp':'en';shown='';relabel()};
+$('theme').onchange=()=>document.documentElement.classList.toggle('light',!$('theme').checked);
+$('upload').onclick=()=>$('file').click();
+$('file').onchange=async()=>{const good={};
+ for(const file of $('file').files){try{const d=JSON.parse(await file.text());if(d.format==='ptcg-live-replay'&&d.frames?.[0]?.log?.en)good[file.name]=d}catch(e){}}
+ const bad=$('file').files.length-Object.keys(good).length;$('file').value='';
+ if(bad)alert(T('Not a replay file.')+` (${bad})`);
+ if(!Object.keys(good).length)return;
+ uploads=good;files=Object.keys(good).sort();open_file(files[0])};
+const rawAnimate=Element.prototype.animate;
+Element.prototype.animate=function(k,o){const a=rawAnimate.call(this,k,o);a.playbackRate=Math.max(1,+$('speed').value)*(+$('speed').value<1?+$('speed').value:1);return a};
+$('raw').onchange=()=>{$('obs').hidden=!$('raw').checked;$('log').hidden=$('raw').checked};
+const art=c=>c.img?`<img src="${src(c)}" data-en="${c.img}" alt="" onerror="fallback(this)">`:'';
+function fallback(i){if(i.dataset.en){i.src=i.dataset.en;i.removeAttribute('data-en')}else i.remove()}
+const card=(c,p)=>c?`<div class="c" data-s="${p}-${c.s}" title="${esc(nm(c))}">${esc(nm(c))}${art(c)}${c.hp!==undefined?`<b>${c.hp}/${c.max}</b><div class="att">${[...c.energy,...c.tools].map(x=>`<span data-s="${p}-${x.s}" title="${esc(nm(x))}">${x.img?`<img src="${src(x)}" data-en="${x.img}" onerror="fallback(this)">`:'●'}</span>`).join('')}</div>`:''}</div>`:'<div class="c back" title="Face down"></div>';
+const zone=(title,html,cls='',id='',v='')=>`<div class="zone ${cls}" id="${id}" data-v="${v}"><label>${title}</label>${html}</div>`;
+const half=(b,i)=>{const s=b.sides[i],many=l=>l.map(c=>card(c,i)).join('');
+ const hand=zone(`${T('PLAYER')} ${i+1}${b.first===i?' '+T('(went first)'):''} · ${T('HAND')} (${s.hand.length})`,s.hand.map(c=>`<span>${card(c,i)}</span>`).join(''),'hand','',`${i}:hand`);
+ const bench=zone(`${T('BENCH')} (${s.bench.length})`,many(s.bench)+'<div class="slot"></div>'.repeat(Math.max(0,5-s.bench.length)),'grow','',`${i}:bench`);
+ const act=zone(`${T('ACTIVE')} ${s.status.map(T).join(', ')}`,many(s.active),'active','',`${i}:active`);
+ const prize=zone(`${T('PRIZES')} ${s.prize.length}`,`<div class="prizes">${'<div class="c back"></div>'.repeat(s.prize.length)}</div>`,'','',`${i}:prize`);
+ const piles=zone(`${T('DECK')} ${s.deck}`,s.deck?'<div class="c back"></div>':'','',`deck${i}`,`${i}:order`)+zone(`${T('DISCARD')} ${s.discard.length}`,s.discard.length?card(s.discard[s.discard.length-1],i):'','','',`${i}:discard`);
+ const board=`<div class="board">${prize}${bench}${act}${piles}</div>`;
+ return `<div class="side s${i}">${i?hand+board:board+hand}</div>`};
+const rects=()=>new Map([...document.querySelectorAll('[data-s]')].map(e=>[e.dataset.s,e.getBoundingClientRect()]));
+const mons=b=>b?b.sides.flatMap((s,p)=>[...s.active,...s.bench].filter(Boolean).map(m=>({...m,p}))):[];
+function float(r,text,color){const d=document.createElement('div');d.className='dmg';d.textContent=text;d.style.cssText=`left:${r.left}px;top:${r.top+r.height/3}px;color:${color}`;document.body.append(d);
+ d.animate([{transform:'scale(1.6)'},{transform:'translateY(-45px)',opacity:0}],{duration:1400}).onfinish=()=>d.remove()}
+const el=k=>document.querySelector(`[data-s="${k}"]`);
+let prev=null,fxSeen=null;
+async function update(b,fx){
+ if(fx&&fx.n!==fxSeen){fxSeen=fx.n;
+  $('banner').textContent=`P${fx.seat+1}: ${fx[lang]}`;$('banner').animate([{opacity:0},{opacity:1,offset:.15},{opacity:1,offset:.8},{opacity:0}],1300);
+  const a=prev&&prev.sides[fx.seat].active[0],e=a&&el(`${fx.seat}-${a.s}`),dir=fx.seat?1:-1;
+  if(e&&fx.type===13)await e.animate([{},{transform:`translateY(${-dir*18}px)`,offset:.3},{transform:`translateY(${dir*90}px) scale(1.25)`,offset:.65},{}],{duration:650}).finished;
+  if(e&&fx.type===10)e.animate([{},{filter:'drop-shadow(0 0 18px #c9f)'},{}],900)}
+ const key=lang+(lang==='jp'?Object.keys(state.art).length:'')+JSON.stringify(b);if(key===shown)return;shown=key;
+ const old=rects(),before=mons(prev);
+ $('table').innerHTML=b?half(b,1)+`<div class="mid">${T('TURN')} ${b.turn} · ${T('STADIUM')}: ${b.stadium.map(c=>esc(nm(c))).join(', ')||T('none')}</div>`+half(b,0):'';
+ if(!b){prev=b;return}
+ for(const [k,r] of rects()){const e=el(k),from=old.get(k)||(prev&&$('deck'+k[0])?.getBoundingClientRect());
+  if(from&&(from.left!==r.left||from.top!==r.top))e.animate([{transform:`translate(${from.left-r.left}px,${from.top-r.top}px)`,zIndex:7},{transform:'none',zIndex:7}],{duration:500,easing:'ease-out'})}
+ for(const m of mons(b)){const k=`${m.p}-${m.s}`,e=el(k),was=before.find(x=>x.p===m.p&&(x.s===m.s||m.pre.includes(x.s)));
+  if(!e||!was)continue;
+  if(was.s!==m.s)e.animate([{filter:'brightness(3)',transform:'scale(1.35)'},{}],900);
+  const lost=(was.max-was.hp)-(m.max-m.hp);
+  if(lost<0){float(e.getBoundingClientRect(),lost,'#ff5548');e.animate([{},{transform:'translateX(-9px)',filter:'brightness(.5) sepia(1) saturate(8) hue-rotate(-40deg)'},{transform:'translateX(9px)'},{transform:'translateX(-6px)'},{}],600)}
+  if(lost>0)float(e.getBoundingClientRect(),'+'+lost,'#6f6')}
+ for(const m of before)if(!mons(b).some(x=>x.p===m.p&&(x.s===m.s||x.pre.includes(m.s)))&&old.has(`${m.p}-${m.s}`))float(old.get(`${m.p}-${m.s}`),T('KO / LEFT PLAY'),'#ffd84d');
+ prev=b;render()}
+const hp=s=>[...s.active,...s.bench].filter(Boolean).reduce((t,m)=>[t[0]+m.hp,t[1]+m.max],[0,0]);
+let open_=null,list=[];
+function render(){if(!open_||!prev)return;const [i,z,serial]=open_,s=prev.sides[i];
+ list=s[z].filter(c=>z!=='active'&&z!=='bench'||c);
+ if(serial){const m=[...s.active,...s.bench].find(x=>x&&x.s===+serial);list=m?[m,...m.energy,...m.tools,...m.under]:[]}
+ const html=list.map((c,n)=>c?`<figure data-n="${n}">${c.img?`<img src="${src(c).replace('_SM','_LG')}" data-en="${c.img}" onerror="fallback(this)" alt="" style="width:100%;border-radius:10px">`:''}<figcaption>${n+1}. ${esc(nm(c))}${c.hp!==undefined?` (${c.hp}/${c.max} HP)`:''}</figcaption></figure>`:`<figure><div class="c back" style="width:100%"></div><figcaption>${n+1}. ${T('Face down')}</figcaption></figure>`).join('')||T('No cards');
+ const what=serial?T('Pokémon and attached cards'):lang==='jp'?T(z):{discard:'discard pile (oldest first)',order:'deck (next draw first)'}[z]||z;
+ $('vtitle').textContent=`${T('Player')} ${+i+1} ${what}: ${list.length}`;if($('cards').dataset.h!==html){$('cards').dataset.h=html;$('cards').innerHTML=html}}
+function show(d){if($('auto').checked&&playing){autoPaused=true;playing=false;relabel()}d.showModal()}
+for(const d of document.querySelectorAll('dialog')){
+ d.onclick=e=>{if(e.target===d||e.target.closest('.x'))d.close()};
+ d.addEventListener('close',()=>{if(d.id==='view')open_=null;if(autoPaused&&!document.querySelector('dialog[open]')){autoPaused=false;playing=true;relabel()}})}
+$('gear').onclick=()=>$('settings').showModal();
+$('table').onclick=e=>{const z=e.target.closest('[data-v]');if(!z||!z.dataset.v)return;const [i,k]=z.dataset.v.split(':'),c=e.target.closest('.c');
+ open_=[i,k,(k==='active'||k==='bench')&&c?c.dataset.s.split('-')[1]:null];render();show($('view'))};
+$('cards').onclick=e=>{const f=e.target.closest('figure[data-n]'),c=f&&list[f.dataset.n];if(!c||!c.img)return;const g=$('bigimg'),tries=[src(c).replace('_SM',''),src(c).replace('_SM','_LG'),c.img.replace('_SM','_LG')];g.onerror=()=>{if(tries.length)g.src=tries.shift()};g.src=tries.shift();$('bigname').textContent=nm(c);show($('big'))};
+let names=[],side='a';
+const pick=l=>l[Math.random()*l.length|0];
+const choose=(k,id)=>{val[k]=id;relabel()};
+const pool=()=>names.map(x=>x.id).filter(n=>!n.startsWith('coverage_'));
+const search=()=>{const q=$('q').value.toLowerCase();$('decks').innerHTML=names.filter(x=>(x.en+' '+x.en.replace(/_/g,' ')+' '+x.jp+' '+x.cards).toLowerCase().includes(q)).map(x=>`<button data-id="${esc(x.id)}">${esc(x[lang])}</button>`).join('')};
+$('q').oninput=search;
+for(const k of['a','b'])$(k).onclick=()=>{side=k;$('q').value='';search();show($('picker'))};
+$('decks').onclick=e=>{const b=e.target.closest('[data-id]');if(b){choose(side,b.dataset.id);$('picker').close()}};
+$('ra').onclick=()=>choose('a',pick(pool()));
+$('rb').onclick=()=>choose('b',pick(pool()));
+$('rboth').onclick=async()=>{const p=await(await post('/fair',{})).json();val.a=p.a;val.b=p.b;relabel()};
+async function poll(){
+ try{state=await(await fetch('/state')).json();const j=state.job;
+  if(jobKind&&j.id===jobId){
+   if(jobKind==='fair'){const f=j.fair;if(f){val.a=f.a;val.b=f.b;$('score').textContent=`${T(f.found?'Fair pair found':'Testing')} #${f.try}: ${f.score[0]} – ${f.score[1]}`;
+     if(j.done&&!f.found)$('score').textContent=T('No close pairing found, try again')}}
+   else $('score').textContent=`${T('Generating')} ${T('Match')} ${j.match}/${j.total}, ${T('TURN')} ${j.turn}`;
+   if(j.files.length>got){const fresh=j.files.slice(got),first=got===0;got=j.files.length;files=first&&!Object.keys(uploads).some(k=>files.includes(k))?fresh:[...files,...fresh];if(first&&!frames)await open_file(fresh[0])}
+   if(j.done){jobKind='';if(j.error)$('score').textContent=j.error;else if(j.kind==='generate')$('score').textContent=''}
+   relabel()}
+ }catch(e){console.error(e)}
+ setTimeout(poll,700)}
+async function play(){
+ try{if(frames){const fresh=playing&&pos<frames.length;if(fresh)pos++;
+  const f=frames[Math.max(0,pos-1)];
+  if(pos){const w=Math.round(f.win*100),t=i=>` · ${T('total HP')} `+hp(f.board.sides[i]).join('/');$('win').style.width=w+'%';$('win').textContent=`P1 ${w}%${t(0)}`;$('lose').textContent=`P2 ${100-w}%${t(1)}`;
+   await update(f.board,f.fx&&{...f.fx,n:current+pos});render();
+   const html=frames.slice(Math.max(0,pos-150),pos).map(x=>`<div class="${x.log.k}">${esc(x.log[lang])}</div>`).join('');
+   if($('log').dataset.h!==html||!$('log').firstChild){$('log').dataset.h=html;$('log').innerHTML=html;$('log').scrollTop=1e9}
+   $('obs').textContent=JSON.stringify(lang==='jp'?f.obs_jp:f.obs,null,2)}
+  $('now').textContent=`${T($('now').dataset.up?'Uploaded file (not recorded)':'Now replaying')}: ${current} (${pos}/${frames.length})`+(lang==='jp'&&state.pending?` · ${T('Loading Japanese card images')} (${state.pending})`:'');
+  if(fresh&&pos>=frames.length){playing=false;relabel()}}
+ }catch(e){console.error(e)}
+ setTimeout(play,playing?1200/$('speed').value:250)}
+relabel();poll();play();
+</script>
